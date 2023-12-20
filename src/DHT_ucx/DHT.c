@@ -33,7 +33,7 @@
 #include <ucs/type/status.h>
 #include <unistd.h>
 
-#include "DHT_ucx/UCX_bcast_functions.h"
+#include "DHT_ucx/UCX_handles.h"
 #include "macros.h"
 #include "ucx/ucx_lib.h"
 

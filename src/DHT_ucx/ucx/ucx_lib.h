@@ -2,7 +2,7 @@
 #define UCX_LIB_H_
 
 #include "../macros.h"
-#include "DHT_ucx/DHT.h"
+#include "DHT_ucx/UCX_handles.h"
 
 #include <stdint.h>
 #include <ucp/api/ucp_def.h>

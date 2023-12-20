@@ -37,7 +37,7 @@
 #include <sys/types.h>
 #include <ucp/api/ucp_def.h>
 
-#include "UCX_bcast_functions.h"
+#include "UCX_handles.h"
 
 /** Returned if some error in MPI routine occurs. */
 #define DHT_UCX_ERROR -1
@@ -88,26 +88,6 @@ typedef struct {
   /** How many calls of DHT_read() did this process? */
   int r_access;
 } DHT_stats;
-
-struct ucx_handle_lock {
-  uint64_t lock_rem_addr;
-  int rank;
-};
-
-typedef struct ucx_handle {
-  ucp_context_h ucp_context;
-  ucp_worker_h ucp_worker;
-  ucp_ep_h *ep_list;
-  ucp_mem_h mem_h;
-  uint64_t local_mem_addr;
-  uint64_t *remote_addr;
-  void **rkey_buffer;
-  ucp_rkey_h *rkey_handles;
-  struct ucx_handle_lock lock_h;
-  uint32_t lock_size;
-  uint32_t comm_size;
-  uint32_t self_rank;
-} ucx_handle_t;
 
 typedef struct MPI_exchange_t {
   MPI_Comm comm;

@@ -1,7 +1,6 @@
 #include "../macros.h"
 
-#include <DHT_ucx/DHT.h>
-#include <DHT_ucx/UCX_bcast_functions.h>
+#include <DHT_ucx/UCX_handles.h>
 #include <mpi.h>
 #include <stdint.h>
 #include <stdlib.h>

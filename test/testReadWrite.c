@@ -1,5 +1,4 @@
 #include <DHT_ucx/DHT.h>
-#include <DHT_ucx/UCX_bcast_functions.h>
 #include <inttypes.h>
 #include <mpi.h>
 #include <stdint.h>
