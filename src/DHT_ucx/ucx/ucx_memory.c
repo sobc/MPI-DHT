@@ -188,3 +188,117 @@ err_release_memory:
   ucx_free_mem(ucx_h);
   return status;
 }
+
+static ucs_status_t
+ucx_root_broadcast_mem_info(const ucx_handle_t *ucx_h,
+                            struct global_remote_mem_info *global_mem_info) {
+  ucs_status_t status = UCS_OK;
+
+  uint64_t rkey_size;
+
+  status = ucp_rkey_pack(ucx_h->ucp_context, global_mem_info->mem_h,
+                         &global_mem_info->rkey_buffer, &rkey_size);
+
+  if (UCS_OK != status) {
+    return status;
+  }
+
+  status =
+      ucx_broadcast(ucx_h, ucx_h->self_rank, &rkey_size, sizeof(uint64_t), 0);
+  if (UCS_OK != status) {
+    return status;
+  }
+
+  status = ucx_broadcast(ucx_h, ucx_h->self_rank, &global_mem_info->remote_addr,
+                         sizeof(uint64_t), 1);
+  if (UCS_OK != status) {
+    return status;
+  }
+
+  status = ucx_broadcast(ucx_h, ucx_h->self_rank, global_mem_info->rkey_buffer,
+                         rkey_size, 2);
+  if (UCS_OK != status) {
+    return status;
+  }
+
+  status = ucp_ep_rkey_unpack(ucx_h->ep_list[ucx_h->self_rank],
+                              global_mem_info->rkey_buffer,
+                              &global_mem_info->rkey_handle);
+  if (UCS_OK != status) {
+    return status;
+  }
+
+  global_mem_info->holding_rank = ucx_h->self_rank;
+
+  return status;
+}
+
+static ucs_status_t
+ucx_worker_broadcast_mem_info(const ucx_handle_t *ucx_h, uint32_t root,
+                              struct global_remote_mem_info *global_mem_info) {
+  ucs_status_t status = UCS_OK;
+
+  uint64_t rkey_size;
+
+  status = ucx_broadcast(ucx_h, root, &rkey_size, sizeof(uint64_t), 0);
+  if (UCS_OK != status) {
+    return status;
+  }
+
+  status = ucx_broadcast(ucx_h, root, &global_mem_info->remote_addr,
+                         sizeof(uint64_t), 1);
+  if (UCS_OK != status) {
+    return status;
+  }
+
+  global_mem_info->rkey_buffer = malloc(rkey_size);
+  if (global_mem_info->rkey_buffer == NULL) {
+    return status;
+  }
+
+  status =
+      ucx_broadcast(ucx_h, root, global_mem_info->rkey_buffer, rkey_size, 2);
+  if (UCS_OK != status) {
+    free(global_mem_info->rkey_buffer);
+    return status;
+  }
+
+  status =
+      ucp_ep_rkey_unpack(ucx_h->ep_list[root], global_mem_info->rkey_buffer,
+                         &global_mem_info->rkey_handle);
+  if (UCS_OK != status) {
+    free(global_mem_info->rkey_buffer);
+    return status;
+  }
+
+  return status;
+}
+
+ucs_status_t
+ucx_init_global_memory(const ucx_handle_t *ucx_h, uint32_t root,
+                       uint64_t mem_size,
+                       struct global_remote_mem_info *global_mem_info) {
+  ucs_status_t status = UCS_OK;
+
+  if (root == ucx_h->self_rank) {
+    status =
+        ucx_createMemory(ucx_h->ucp_context, mem_size, &global_mem_info->mem_h,
+                         &global_mem_info->remote_addr);
+    if (unlikely(status != UCS_OK)) {
+      return status;
+    }
+
+    status = ucx_root_broadcast_mem_info(ucx_h, global_mem_info);
+    if (unlikely(status != UCS_OK)) {
+      return status;
+    }
+  } else {
+    status = ucx_worker_broadcast_mem_info(ucx_h, root, global_mem_info);
+    if (unlikely(status != UCS_OK)) {
+      return status;
+    }
+  }
+
+  global_mem_info->holding_rank = root;
+  return status;
+}

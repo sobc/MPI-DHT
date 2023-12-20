@@ -21,6 +21,15 @@ ucx_handle_t *ucx_init(ucx_worker_addr_bcast func_bcast, const void *func_args,
 
 ucs_status_t ucx_init_remote_memory(ucx_handle_t *ucx_h, uint64_t mem_size);
 
+ucs_status_t
+ucx_init_global_memory(const ucx_handle_t *ucx_h, uint32_t root,
+                       uint64_t mem_size,
+                       struct global_remote_mem_info *global_mem_info);
+
+ucs_status_t
+ucx_free_global_memory(const ucx_handle_t *ucx_h,
+                       struct global_remote_mem_info *global_mem_info);
+
 ucs_status_t ucx_free_mem(ucx_handle_t *ucx_h);
 
 void ucx_releaseEndpoints(ucx_handle_t *ucx_h);

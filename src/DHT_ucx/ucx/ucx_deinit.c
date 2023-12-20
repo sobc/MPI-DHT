@@ -3,6 +3,7 @@
 
 #include <stdlib.h>
 #include <ucp/api/ucp.h>
+#include <ucp/api/ucp_compat.h>
 #include <ucp/api/ucp_def.h>
 #include <ucs/type/status.h>
 
@@ -24,6 +25,19 @@ ucs_status_t ucx_free_mem(ucx_handle_t *ucx_h) {
                    ucx_h->comm_size);
 
   return ucp_mem_unmap(ucx_h->ucp_context, ucx_h->mem_h);
+}
+
+ucs_status_t
+ucx_free_global_memory(const ucx_handle_t *ucx_h,
+                       struct global_remote_mem_info *global_mem_info) {
+  ucp_rkey_destroy(global_mem_info->rkey_handle);
+  ucp_rkey_buffer_release(global_mem_info->rkey_buffer);
+
+  if (ucx_h->self_rank == global_mem_info->holding_rank) {
+    return ucp_mem_unmap(ucx_h->ucp_context, global_mem_info->mem_h);
+  }
+
+  return UCS_OK;
 }
 
 void ucx_releaseEndpoints(ucx_handle_t *ucx_h) {

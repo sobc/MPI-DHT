@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <ucp/api/ucp.h>
+#include <ucp/api/ucp_def.h>
 
 #if defined(c_plusplus) || defined(__cplusplus)
 extern "C" {
@@ -30,15 +31,19 @@ typedef struct ucx_handle {
   uint32_t self_rank;
 } ucx_handle_t;
 
-#define UCX_BCAST_NOT_RUN -1
-#define UCX_BCAST_OK 0
-#define UCX_BCAST_ERR 1
-
 typedef struct ucx_ep_info {
   ucp_address_t **worker_addr;
   uint32_t comm_size;
   uint32_t self_rank;
 } ucx_ep_info_t;
+
+struct global_remote_mem_info {
+  ucp_mem_h mem_h;
+  uint32_t holding_rank;
+  uint64_t remote_addr;
+  void *rkey_buffer;
+  ucp_rkey_h rkey_handle;
+};
 
 typedef int (*ucx_worker_addr_bcast)(ucp_address_t *worker_addr_self,
                                      uint64_t worker_addr_self_len,
@@ -57,6 +62,10 @@ int ucx_worker_bcast_mpi(ucp_address_t *worker_addr_self,
 #if defined(c_plusplus) || defined(__cplusplus)
 }
 #endif
+
+#define UCX_BCAST_NOT_RUN -1
+#define UCX_BCAST_OK 0
+#define UCX_BCAST_ERR 1
 
 #define UCX_INIT_BCAST_MPI ucx_worker_bcast_mpi
 
