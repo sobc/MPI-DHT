@@ -134,8 +134,11 @@ typedef struct {
   ucx_handle_t *ucx_h;
   uint64_t offset;
   uint8_t lock_displ;
-  uint8_t flag_padding;
-  uint8_t data_displacement;
+  uint8_t flag_displacement;
+  uint8_t checksum_displacement;
+  uint32_t key_displacement;
+  uint32_t data_displacement;
+  uint8_t slots;
   /** Size of the data of a bucket entry in byte. */
   int data_size;
   /** Size of the key of a bucket entry in byte. */
@@ -159,7 +162,7 @@ typedef struct {
   /** Count of possible indeces. */
   unsigned int index_count;
 
-  int (*accumulate_callback)(int, void *, int, void *);
+  // int (*accumulate_callback)(int, void *, int, void *);
 #ifdef DHT_STATISTICS
   /** Detailed statistics of the usage of the DHT. */
   DHT_stats *stats;
@@ -173,6 +176,8 @@ typedef struct DHT_init {
   int data_size;
   /** Count of buckets for each process. */
   unsigned int bucket_count;
+  /** Count of possible slots inside a bucket. */
+  uint8_t slots;
   /** Pointer to a hashfunction. */
   uint64_t (*hash_func)(int, const void *);
   /** Pointer to broadcast function */
@@ -181,16 +186,13 @@ typedef struct DHT_init {
   const void *bcast_func_args;
 } DHT_init_t;
 
-/* extern void DHT_set_accumulate_callback(DHT *table, */
-/*                                         int (*callback_func)(int, void *,
- * int, */
-/*                                                              void *)); */
+// void DHT_set_accumulate_callback(DHT *table,
+//                                         int (*callback_func)(int, void *,
+//                                         int,
+//                                                              void *));
 
-/* extern int DHT_write_accumulate(DHT *table, const void *key, int send_size,
- */
-/*                                 void *data, uint32_t *proc, uint32_t *index,
- */
-/*                                 int *callback_ret); */
+int DHT_put_slot(DHT *table, const void *key, int send_size, void *data,
+                 uint32_t *proc, uint32_t *index);
 
 /**
  * @brief Creates a distributed hash table (DHT) object.

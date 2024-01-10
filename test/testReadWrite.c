@@ -34,6 +34,7 @@ int main(int argc, char **argv) {
   DHT_init_t init_params = {.data_size = sizeof(uint32_t),
                             .key_size = sizeof(uint32_t),
                             .bucket_count = 50,
+                            .slots = 1,
                             .hash_func = xxhashWrapper,
                             .bcast_func = UCX_INIT_BSTRAP_MPI,
                             .bcast_func_args = &mpi_bcast_params};

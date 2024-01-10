@@ -1,10 +1,8 @@
 #ifndef DHT_MACROS_H_
 #define DHT_MACROS_H_
 
-#define DHT_BIT(i) 1UL << i
-
-#define BUCKET_OCCUPIED DHT_BIT(0)
-#define BUCKET_INVALID DHT_BIT(1)
+#define BUCKET_OCCUPIED 0x1
+#define BUCKET_INVALID ((uint32_t)1 << 31)
 
 #define unlikely(_x) __builtin_expect(!!(_x), 0)
 

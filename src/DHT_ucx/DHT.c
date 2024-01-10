@@ -35,6 +35,8 @@
 #include "ucx/ucx_lib.h"
 
 #define LOCK_SIZE sizeof(uint32_t)
+#define FLAG_SIZE sizeof(uint32_t)
+#define CHECKSUM_SIZE sizeof(uint32_t)
 
 #define CROP_HASH(hash) (uint32_t) hash
 
@@ -93,17 +95,26 @@ DHT *DHT_create(const DHT_init_t *init_params) {
 
   ucs_status_t status;
 
-  uint64_t bucket_size =
-      2 * sizeof(uint32_t) + init_params->data_size + init_params->key_size + 1;
+  uint64_t bucket_size = FLAG_SIZE + CHECKSUM_SIZE +
+                         (init_params->data_size * init_params->slots) +
+                         init_params->key_size;
 
 #ifdef DHT_WITH_LOCKING
+  bucket_size += LOCK_SIZE;
+#endif
+
   uint8_t padding = bucket_size % sizeof(uint32_t);
   if (!!padding) {
     padding = sizeof(uint32_t) - padding;
   }
+
+  // Not the nicest way, but this will work for now :)
+#ifdef DHT_WITH_LOCKING
   bucket_size += padding;
 #else
-  uint8_t padding = 0;
+  if (init_params->slots > 1) {
+    bucket_size += padding;
+  }
 #endif
 
   const uint64_t size_of_dht = init_params->bucket_count * bucket_size;
@@ -130,9 +141,17 @@ DHT *DHT_create(const DHT_init_t *init_params) {
 
   // fill dht-object
   object->offset = bucket_size;
-  object->flag_padding = padding;
   object->lock_displ = 0;
-  object->data_displacement = LOCK_SIZE + padding;
+#ifdef DHT_WITH_LOCKING
+  object->flag_displacement = LOCK_SIZE;
+#else
+  object->flag_displacement = 0;
+#endif
+  object->checksum_displacement = FLAG_SIZE + object->flag_displacement;
+  object->key_displacement = object->checksum_displacement + CHECKSUM_SIZE;
+  object->data_displacement = object->key_displacement + init_params->key_size;
+  object->slots = init_params->slots;
+
   object->data_size = init_params->data_size;
   object->key_size = init_params->key_size;
   object->bucket_count = init_params->bucket_count;
@@ -140,13 +159,11 @@ DHT *DHT_create(const DHT_init_t *init_params) {
   object->read_misses = 0;
   object->evictions = 0;
   object->chksum_retries = 0;
-  object->recv_entry =
-      malloc(1 + object->data_size + object->key_size + sizeof(uint32_t));
+  object->recv_entry = malloc(bucket_size - object->flag_displacement);
   if (unlikely(object->recv_entry == NULL)) {
     goto err_after_mem_init;
   }
-  object->send_entry =
-      malloc(1 + object->data_size + object->key_size + sizeof(uint32_t));
+  object->send_entry = malloc(bucket_size - object->flag_displacement);
   if (unlikely(object->send_entry == NULL)) {
     free(object->recv_entry);
     goto err_after_mem_init;
@@ -312,7 +329,7 @@ int DHT_write(DHT *table, void *send_key, void *send_data, uint32_t *proc,
   int result = DHT_SUCCESS;
 
   // pointer to the beginning of the receive buffer
-  const char *buffer_begin = (char *)table->recv_entry;
+  const void *buffer_begin = (char *)table->recv_entry;
   // hash of the key to be written
   const uint64_t hash = table->hash_func(table->key_size, send_key);
 
@@ -324,21 +341,23 @@ int DHT_write(DHT *table, void *send_key, void *send_data, uint32_t *proc,
 
   // concatenate key and data to write entry to DHT
   // set write flag
-  *((char *)table->send_entry) = (0 | BUCKET_OCCUPIED);
+  *((uint32_t *)table->send_entry) = BUCKET_OCCUPIED;
   // copy key
-  memcpy((char *)table->send_entry + 1, send_key, table->key_size);
+  memcpy((char *)table->send_entry + table->key_displacement -
+             table->flag_displacement,
+         send_key, table->key_size);
   // copy data
-  memcpy((char *)table->send_entry + table->key_size + 1, send_data,
-         table->data_size);
+  memcpy((char *)table->send_entry + table->data_displacement -
+             table->flag_displacement,
+         send_data, table->data_size);
 
   // calculate the checksum of the key and data
-  const void *key_val_begin = (char *)table->send_entry + 1;
-  const uint32_t chksum = CROP_HASH(
-      table->hash_func(table->key_size + table->data_size, key_val_begin));
+  const void *key_val_begin = (char *)table->send_entry +
+                              table->key_displacement -
+                              table->flag_displacement;
 
-  // store the checksum at the end of the entry
-  memcpy((char *)table->send_entry + table->data_size + table->key_size + 1,
-         &chksum, sizeof(uint32_t));
+  *((uint32_t *)(table->send_entry + FLAG_SIZE)) = CROP_HASH(
+      table->hash_func(table->key_size + table->data_size, key_val_begin));
 
   // loop through the index array, checking for an available bucket
   for (curr_index = 0; curr_index < table->index_count; curr_index++) {
@@ -346,16 +365,16 @@ int DHT_write(DHT *table, void *send_key, void *send_data, uint32_t *proc,
     status = ucx_get_blocking(
         table->ucx_h, dest_rank,
         BUCKET_OFFSET(table->offset, table->index[curr_index],
-                      table->data_displacement),
+                      table->flag_displacement),
         table->recv_entry,
-        table->data_size + table->key_size + 1 + sizeof(uint32_t));
+        table->data_size + table->key_size + CHECKSUM_SIZE + FLAG_SIZE);
 
     if (status != UCS_OK) {
       return DHT_UCX_ERROR;
     }
 
     // check if the destination bucket is available
-    if (!(*(buffer_begin) & (BUCKET_OCCUPIED | BUCKET_INVALID))) {
+    if (!(*((uint32_t *)buffer_begin) & (BUCKET_OCCUPIED | BUCKET_INVALID))) {
 // if the bucket is available, break out of the loop
 #ifdef DHT_STATISTICS
       table->stats->writes_local[dest_rank]++;
@@ -364,7 +383,8 @@ int DHT_write(DHT *table, void *send_key, void *send_data, uint32_t *proc,
     }
 
     // check if the keys match
-    if (memcmp((buffer_begin + 1), send_key, table->key_size) != 0) {
+    if (memcmp((buffer_begin + FLAG_SIZE + CHECKSUM_SIZE), send_key,
+               table->key_size) != 0) {
       // if the keys don't match, continue to the next index
       if (curr_index == (table->index_count) - 1) {
         // if this is the last index, increment the eviction counter
@@ -384,7 +404,8 @@ int DHT_write(DHT *table, void *send_key, void *send_data, uint32_t *proc,
 
 // acquire a lock on the destination bucket
 #ifdef DHT_WITH_LOCKING
-  const uint64_t offset_lock = table->offset * table->index[curr_index];
+  const uint64_t offset_lock =
+      table->offset * table->index[curr_index] + table->lock_displ;
   if (UCS_OK != ucx_write_acquire_lock(table->ucx_h, dest_rank, offset_lock)) {
     return DHT_UCX_ERROR;
   }
@@ -394,9 +415,9 @@ int DHT_write(DHT *table, void *send_key, void *send_data, uint32_t *proc,
   status = ucx_put_blocking(
       table->ucx_h, dest_rank,
       BUCKET_OFFSET(table->offset, table->index[curr_index],
-                    table->data_displacement),
+                    table->flag_displacement),
       table->send_entry,
-      table->data_size + table->key_size + sizeof(uint32_t) + 1);
+      table->data_size + table->key_size + CHECKSUM_SIZE + FLAG_SIZE);
 
   if (status != UCS_OK) {
     return DHT_UCX_ERROR;
@@ -423,7 +444,7 @@ int DHT_write(DHT *table, void *send_key, void *send_data, uint32_t *proc,
 int DHT_read(DHT *table, const void *send_key, void *destination) {
   unsigned int curr_index;
   unsigned int dest_rank;
-  const char *buffer_begin = (char *)table->recv_entry;
+  const void *buffer_begin = (char *)table->recv_entry;
   const uint64_t hash = table->hash_func(table->key_size, send_key);
 
   uint8_t retry = 0;
@@ -442,15 +463,15 @@ int DHT_read(DHT *table, const void *send_key, void *destination) {
     status = ucx_get_blocking(
         table->ucx_h, dest_rank,
         BUCKET_OFFSET(table->offset, table->index[curr_index],
-                      table->data_displacement),
+                      table->flag_displacement),
         table->recv_entry,
-        table->data_size + table->key_size + 1 + sizeof(uint32_t));
+        table->data_size + table->key_size + FLAG_SIZE + CHECKSUM_SIZE);
 
     if (status != UCS_OK) {
       return DHT_UCX_ERROR;
     }
 
-    if (!(*(buffer_begin) & (BUCKET_OCCUPIED))) {
+    if (!(*((uint32_t *)buffer_begin) & (BUCKET_OCCUPIED))) {
       table->read_misses += 1;
 #ifdef DHT_STATISTICS
       table->stats->read_misses += 1;
@@ -458,7 +479,8 @@ int DHT_read(DHT *table, const void *send_key, void *destination) {
       // unlock window and return
       return DHT_READ_MISS;
     }
-    if (memcmp((buffer_begin + 1), send_key, table->key_size) != 0) {
+    if (memcmp((buffer_begin + FLAG_SIZE + CHECKSUM_SIZE), send_key,
+               table->key_size) != 0) {
       if (curr_index == (table->index_count) - 1) {
         table->read_misses += 1;
 #ifdef DHT_STATISTICS
@@ -467,13 +489,12 @@ int DHT_read(DHT *table, const void *send_key, void *destination) {
       }
     } else {
 
-      if (*(buffer_begin) & (BUCKET_INVALID)) {
+      if (*((uint32_t *)buffer_begin) & (BUCKET_INVALID)) {
         return DHT_READ_MISS;
       }
 
-      const void *key_val_begin = buffer_begin + 1;
-      const uint32_t *bucket_check =
-          (uint32_t *)(buffer_begin + table->data_size + table->key_size + 1);
+      const void *key_val_begin = buffer_begin + FLAG_SIZE + CHECKSUM_SIZE;
+      const uint32_t *bucket_check = (uint32_t *)(buffer_begin + FLAG_SIZE);
       if (*bucket_check !=
           CROP_HASH(table->hash_func(table->data_size + table->key_size,
                                      key_val_begin))) {
@@ -484,11 +505,12 @@ int DHT_read(DHT *table, const void *send_key, void *destination) {
           continue;
         }
 
-        const char invalidate = *(buffer_begin) | BUCKET_INVALID;
+        const uint32_t invalidate =
+            *((uint32_t *)buffer_begin) | BUCKET_INVALID;
         status = ucx_put_blocking(table->ucx_h, dest_rank,
                                   BUCKET_OFFSET(table->offset,
                                                 table->index[curr_index],
-                                                table->data_displacement),
+                                                table->flag_displacement),
                                   &invalidate, sizeof(char));
         if (status != UCS_OK) {
           return DHT_UCX_ERROR;
@@ -502,7 +524,9 @@ int DHT_read(DHT *table, const void *send_key, void *destination) {
   }
 
   // if matching key was found copy data into memory of passed pointer
-  memcpy((char *)destination, (char *)table->recv_entry + table->key_size + 1,
+  memcpy((char *)destination,
+         (char *)table->recv_entry + table->data_displacement -
+             table->flag_displacement,
          table->data_size);
 
   return DHT_SUCCESS;
