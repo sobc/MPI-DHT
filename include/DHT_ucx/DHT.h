@@ -48,6 +48,8 @@
 /** Returned when no errors occured. */
 #define DHT_SUCCESS 0
 
+#define DHT_WRITE_SLOTS_FULL -4
+
 /** Returned by DHT_from_file if the given file does not match expected file. */
 #define DHT_WRONG_FILE -11
 /** Returned by DHT file operations if MPI file operation fails. */
@@ -191,8 +193,11 @@ typedef struct DHT_init {
 //                                         int,
 //                                                              void *));
 
-int DHT_put_slot(DHT *table, const void *key, int send_size, void *data,
-                 uint32_t *proc, uint32_t *index);
+int DHT_put_slotted(DHT *table, const void *key, void *data, uint32_t *proc,
+                    uint32_t *index);
+
+int DHT_get_slotted(DHT *table, const void *send_key, void *destination,
+                    uint32_t *slots_used);
 
 /**
  * @brief Creates a distributed hash table (DHT) object.

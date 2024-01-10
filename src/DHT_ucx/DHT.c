@@ -24,6 +24,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/types.h>
 #include <ucp/api/ucp.h>
 #include <ucp/api/ucp_compat.h>
 #include <ucp/api/ucp_def.h>
@@ -224,103 +225,255 @@ int DHT_barrier(DHT *table) { return ucx_barrier(table->ucx_h); }
 /*   table->accumulate_callback = callback_func; */
 /* } */
 
-/* int DHT_write_accumulate(DHT *table, const void *send_key, int data_size, */
-/*                          void *send_data, uint32_t *proc, uint32_t *index, */
-/*                          int *callback_ret) { */
-/*   unsigned int dest_rank, i; */
-/*   int result = DHT_SUCCESS; */
+#define IS_INVALID(bucket_flag) (BUCKET_INVALID & bucket_flag)
 
-/* #ifdef DHT_STATISTICS */
-/*   table->stats->w_access++; */
-/* #endif */
+int DHT_put_slotted(DHT *table, const void *send_key, void *send_data,
+                    uint32_t *proc, uint32_t *index) {
+  unsigned int dest_rank, curr_index;
+  int result = DHT_SUCCESS;
 
-/*   // determine destination rank and index by hash of key */
-/*   determine_dest(table->hash_func(table->key_size, send_key),
- * table->comm_size, */
-/*                  table->table_size, &dest_rank, table->index, */
-/*                  table->index_count); */
+  ucs_status_t status;
 
-/*   // concatenating key with data to write entry to DHT */
-/*   set_flag((char *)table->send_entry); */
-/*   memcpy((char *)table->send_entry + 1, (char *)send_key, table->key_size);
- */
-/*   /\* memcpy((char *)table->send_entry + table->key_size + 1, (char
- * *)send_data, */
-/*    *\/ */
-/*   /\*        table->data_size); *\/ */
+#ifdef DHT_STATISTICS
+  table->stats->w_access++;
+#endif
 
-/*   // locking window of target rank with exclusive lock */
-/*   if (MPI_Win_lock(MPI_LOCK_EXCLUSIVE, dest_rank, 0, table->window) != 0) */
-/*     return DHT_UCX_ERROR; */
-/*   for (i = 0; i < table->index_count; i++) { */
-/*     if (MPI_Get(table->recv_entry, 1 + table->data_size + table->key_size, */
-/*                 MPI_BYTE, dest_rank, table->index[i], */
-/*                 1 + table->data_size + table->key_size, MPI_BYTE, */
-/*                 table->window) != 0) */
-/*       return DHT_UCX_ERROR; */
-/*     if (MPI_Win_flush(dest_rank, table->window) != 0) */
-/*       return DHT_UCX_ERROR; */
+  // pointer to the beginning of the receive buffer
+  const void *buffer_begin = (char *)table->recv_entry;
+  // hash of the key to be written
+  const uint64_t hash = table->hash_func(table->key_size, send_key);
 
-/*     // increment eviction counter if receiving key doesn't match sending key
- */
-/*     // entry has write flag and last index is reached. */
-/*     if (read_flag(*(char *)table->recv_entry)) { */
-/*       if (memcmp(send_key, (char *)table->recv_entry + 1, table->key_size) !=
- */
-/*           0) { */
-/*         if (i == (table->index_count) - 1) { */
-/*           table->evictions += 1; */
-/* #ifdef DHT_STATISTICS */
-/*           table->stats->evictions += 1; */
-/* #endif */
-/*           result = DHT_WRITE_SUCCESS_WITH_EVICTION; */
-/*           break; */
-/*         } */
-/*       } else */
-/*         break; */
-/*     } else { */
-/* #ifdef DHT_STATISTICS */
-/*       table->stats->writes_local[dest_rank]++; */
-/* #endif */
-/*       break; */
-/*     } */
-/*   } */
+  // determine destination rank and index by hash of key
+  determine_dest(hash, table->ucx_h->comm_size, table->bucket_count, &dest_rank,
+                 table->index, table->index_count);
 
-/*   if (result == DHT_WRITE_SUCCESS_WITH_EVICTION) { */
-/*     memset((char *)table->send_entry + 1 + table->key_size, '\0', */
-/*            table->data_size); */
-/*   } else { */
-/*     memcpy((char *)table->send_entry + 1 + table->key_size, */
-/*            (char *)table->recv_entry + 1 + table->key_size,
- * table->data_size); */
-/*   } */
+  // concatenate key and data to write entry to DHT
+  // set write flag
+  *((uint32_t *)table->send_entry) = BUCKET_OCCUPIED;
+  // copy key
+  memcpy((char *)table->send_entry + table->key_displacement -
+             table->flag_displacement,
+         send_key, table->key_size);
+  // copy data
+  memcpy((char *)table->send_entry + table->data_displacement -
+             table->flag_displacement,
+         send_data, table->data_size);
 
-/*   *callback_ret = table->accumulate_callback( */
-/*       data_size, (char *)send_data, table->data_size, */
-/*       (char *)table->send_entry + 1 + table->key_size); */
+  // calculate the checksum of the key and data
+  const void *key_val_begin = (char *)table->send_entry +
+                              table->key_displacement -
+                              table->flag_displacement;
 
-/*   // put data to DHT (with last selected index by value i) */
-/*   if (*callback_ret == 0) { */
-/*     if (MPI_Put(table->send_entry, 1 + table->data_size + table->key_size, */
-/*                 MPI_BYTE, dest_rank, table->index[i], */
-/*                 1 + table->data_size + table->key_size, MPI_BYTE, */
-/*                 table->window) != 0) */
-/*       return DHT_UCX_ERROR; */
-/*   } */
-/*   // unlock window of target rank */
-/*   if (MPI_Win_unlock(dest_rank, table->window) != 0) */
-/*     return DHT_UCX_ERROR; */
+  *((uint32_t *)(table->send_entry + FLAG_SIZE)) = CROP_HASH(
+      table->hash_func(table->key_size + table->data_size, key_val_begin));
 
-/*   if (proc) { */
-/*     *proc = dest_rank; */
-/*   } */
+  enum { new_bucket, adding_bucket, eviction_bucket };
+  int bucket_state = adding_bucket;
 
-/*   if (index) { */
-/*     *index = table->index[i]; */
-/*   } */
+  // locking window of target rank with exclusive lock
+  for (curr_index = 0; curr_index < table->index_count; curr_index++) {
+    status = ucx_get_blocking(
+        table->ucx_h, dest_rank,
+        BUCKET_OFFSET(table->offset, table->index[curr_index],
+                      table->flag_displacement),
+        table->recv_entry,
+        table->data_size + table->key_size + CHECKSUM_SIZE + FLAG_SIZE);
 
-/*   return result; */
-/* } */
+    if (status != UCS_OK) {
+      return DHT_UCX_ERROR;
+    }
+
+    // check if the destination bucket is available
+    if (*((uint32_t *)buffer_begin) == 0 ||
+        IS_INVALID(*(uint32_t *)buffer_begin)) {
+// if the bucket is available, break out of the loop
+#ifdef DHT_STATISTICS
+      table->stats->writes_local[dest_rank]++;
+#endif
+      bucket_state = new_bucket;
+      break;
+    }
+
+    // check if the keys match
+    if (memcmp((buffer_begin + FLAG_SIZE + CHECKSUM_SIZE), send_key,
+               table->key_size) != 0) {
+      // if the keys don't match, continue to the next index
+      if (curr_index == (table->index_count) - 1) {
+        // if this is the last index, increment the eviction counter
+        table->evictions += 1;
+#ifdef DHT_STATISTICS
+        table->stats->evictions += 1;
+#endif
+        bucket_state = eviction_bucket;
+        result = DHT_WRITE_SUCCESS_WITH_EVICTION;
+        break;
+      }
+      continue;
+    }
+
+    // if the keys match, overwrite the contents of the destination bucket
+    break;
+  }
+
+  // acquire a lock on the destination bucket
+#ifdef DHT_WITH_LOCKING
+  const uint64_t offset_lock =
+      table->offset * table->index[curr_index] + table->lock_displ;
+  if (UCS_OK != ucx_write_acquire_lock(table->ucx_h, dest_rank, offset_lock)) {
+    return DHT_UCX_ERROR;
+  }
+#endif
+
+  if (bucket_state == adding_bucket) {
+    // atomic add of 1 to the flag of the destination bucket
+    int32_t position;
+    int32_t add = 1;
+    status =
+        ucx_atomic_add(table->ucx_h, dest_rank,
+                       BUCKET_OFFSET(table->offset, table->index[curr_index],
+                                     table->flag_displacement),
+                       &add, &position);
+
+    if (status != UCS_OK) {
+      return DHT_UCX_ERROR;
+    }
+
+    if ((position + 1) > table->slots) {
+      return DHT_WRITE_SLOTS_FULL;
+    }
+
+    // write the entry to the destination bucket and slot
+    status =
+        ucx_put_blocking(table->ucx_h, dest_rank,
+                         BUCKET_OFFSET(table->offset, table->index[curr_index],
+                                       table->data_displacement) +
+                             (table->data_size * position),
+                         send_data, table->data_size);
+
+    if (status != UCS_OK) {
+      return DHT_UCX_ERROR;
+    }
+  } else {
+
+    // write the entry to the destination bucket
+    status = ucx_put_blocking(
+        table->ucx_h, dest_rank,
+        BUCKET_OFFSET(table->offset, table->index[curr_index],
+                      table->flag_displacement),
+        table->send_entry,
+        table->data_size + table->key_size + CHECKSUM_SIZE + FLAG_SIZE);
+
+    if (status != UCS_OK) {
+      return DHT_UCX_ERROR;
+    }
+  }
+
+  if (proc) {
+    *proc = dest_rank;
+  }
+
+  if (index) {
+    *index = table->index[curr_index];
+  }
+
+  return result;
+}
+
+int DHT_get_slotted(DHT *table, const void *send_key, void *destination,
+                    uint32_t *slots_used) {
+
+  unsigned int curr_index;
+  unsigned int dest_rank;
+  const void *buffer_begin = (char *)table->recv_entry;
+  const uint64_t hash = table->hash_func(table->key_size, send_key);
+
+  uint8_t retry = 0;
+
+#ifdef DHT_STATISTICS
+  table->stats->r_access++;
+#endif
+
+  // determine destination rank and index by hash of key
+  determine_dest(hash, table->ucx_h->comm_size, table->bucket_count, &dest_rank,
+                 table->index, table->index_count);
+
+  ucs_status_t status;
+
+  for (curr_index = 0; curr_index < table->index_count; curr_index++) {
+    status =
+        ucx_get_blocking(table->ucx_h, dest_rank,
+                         BUCKET_OFFSET(table->offset, table->index[curr_index],
+                                       table->flag_displacement),
+                         table->recv_entry,
+                         (table->data_size * table->slots) + table->key_size +
+                             FLAG_SIZE + CHECKSUM_SIZE);
+
+    if (status != UCS_OK) {
+      return DHT_UCX_ERROR;
+    }
+
+    if (*((uint32_t *)buffer_begin) == 0) {
+      table->read_misses += 1;
+#ifdef DHT_STATISTICS
+      table->stats->read_misses += 1;
+#endif
+      // unlock window and return
+      return DHT_READ_MISS;
+    }
+    if (memcmp((buffer_begin + FLAG_SIZE + CHECKSUM_SIZE), send_key,
+               table->key_size) != 0) {
+      if (curr_index == (table->index_count) - 1) {
+        table->read_misses += 1;
+#ifdef DHT_STATISTICS
+        table->stats->read_misses += 1;
+#endif
+      }
+    } else {
+
+      if (IS_INVALID(*(uint32_t *)buffer_begin)) {
+        return DHT_READ_MISS;
+      }
+
+      const void *key_val_begin = buffer_begin + FLAG_SIZE + CHECKSUM_SIZE;
+      const uint32_t *bucket_check = (uint32_t *)(buffer_begin + FLAG_SIZE);
+      if (*bucket_check !=
+          CROP_HASH(table->hash_func(table->data_size + table->key_size,
+                                     key_val_begin))) {
+        if (!retry) {
+          retry = 1;
+          curr_index--;
+          table->chksum_retries++;
+          continue;
+        }
+
+        const uint32_t invalidate =
+            *((uint32_t *)buffer_begin) | BUCKET_INVALID;
+        status = ucx_put_blocking(table->ucx_h, dest_rank,
+                                  BUCKET_OFFSET(table->offset,
+                                                table->index[curr_index],
+                                                table->flag_displacement),
+                                  &invalidate, sizeof(char));
+        if (status != UCS_OK) {
+          return DHT_UCX_ERROR;
+        }
+
+        return DHT_READ_MISS;
+      }
+
+      break;
+    }
+  }
+
+  *slots_used = *((uint32_t *)buffer_begin);
+
+  // if matching key was found copy data into memory of passed pointer
+  memcpy((char *)destination,
+         (char *)table->recv_entry + table->data_displacement -
+             table->flag_displacement,
+         table->data_size * *(slots_used));
+
+  return DHT_SUCCESS;
+}
 
 int DHT_write(DHT *table, void *send_key, void *send_data, uint32_t *proc,
               uint32_t *index) {
@@ -374,7 +527,8 @@ int DHT_write(DHT *table, void *send_key, void *send_data, uint32_t *proc,
     }
 
     // check if the destination bucket is available
-    if (!(*((uint32_t *)buffer_begin) & (BUCKET_OCCUPIED | BUCKET_INVALID))) {
+    if (*((uint32_t *)buffer_begin) == 0 ||
+        IS_INVALID(*(uint32_t *)buffer_begin)) {
 // if the bucket is available, break out of the loop
 #ifdef DHT_STATISTICS
       table->stats->writes_local[dest_rank]++;
@@ -471,7 +625,7 @@ int DHT_read(DHT *table, const void *send_key, void *destination) {
       return DHT_UCX_ERROR;
     }
 
-    if (!(*((uint32_t *)buffer_begin) & (BUCKET_OCCUPIED))) {
+    if (*((uint32_t *)buffer_begin) == 0) {
       table->read_misses += 1;
 #ifdef DHT_STATISTICS
       table->stats->read_misses += 1;
@@ -489,7 +643,7 @@ int DHT_read(DHT *table, const void *send_key, void *destination) {
       }
     } else {
 
-      if (*((uint32_t *)buffer_begin) & (BUCKET_INVALID)) {
+      if (IS_INVALID(*(uint32_t *)buffer_begin)) {
         return DHT_READ_MISS;
       }
 
@@ -593,7 +747,8 @@ int DHT_to_file(DHT *table, const char *filename) {
   /*   // if bucket has been written to (checked by written_flag)... */
   /*   if (read_flag(*ptr)) { */
   /*     // write key and data to file */
-  /*     if (MPI_File_write_shared(file, ptr + 1, bucket_size - 1, MPI_BYTE, */
+  /*     if (MPI_File_write_shared(file, ptr + 1, bucket_size - 1, MPI_BYTE,
+   */
   /*                               MPI_STATUS_IGNORE) != 0) */
   /*       return DHT_FILE_WRITE_ERROR; */
   /*   } */
@@ -629,10 +784,12 @@ int DHT_to_file(DHT *table, const char *filename) {
 
 //   // calculate bucket size
 //   bucket_size = table->key_size + table->data_size;
-//   // buffer size is either bucket size or, if bucket size is smaller than the
+//   // buffer size is either bucket size or, if bucket size is smaller than
+//   the
 //   // file header, the size of DHT_FILEHEADER_SIZE
 //   buffer_size =
-//       bucket_size > DHT_FILEHEADER_SIZE ? bucket_size : DHT_FILEHEADER_SIZE;
+//       bucket_size > DHT_FILEHEADER_SIZE ? bucket_size :
+//       DHT_FILEHEADER_SIZE;
 //   // allocate buffer
 //   buffer = (char *)malloc(buffer_size);
 
@@ -664,7 +821,8 @@ int DHT_to_file(DHT *table, const char *filename) {
 //     // TODO: really necessary?
 //     MPI_Offset tmp;
 //     MPI_File_get_position(file, &tmp);
-//     if (MPI_File_read(file, buffer, bucket_size, MPI_BYTE, MPI_STATUS_IGNORE)
+//     if (MPI_File_read(file, buffer, bucket_size, MPI_BYTE,
+//     MPI_STATUS_IGNORE)
 //     !=
 //         0)
 //       return DHT_FILE_READ_ERROR;

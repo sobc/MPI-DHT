@@ -64,6 +64,9 @@ ucs_status_t ucx_flush_worker(const ucx_handle_t *ucx_h,
 
 ucs_status_t ucx_write_release_lock(const ucx_handle_t *ucx_h);
 
+ucs_status_t ucx_atomic_add(const ucx_handle_t *ucx_h, int rank,
+                            uint64_t offset, int32_t *summand, int32_t *result);
+
 ucs_status_t ucx_broadcast(const ucx_handle_t *ucx_h, uint64_t root, void *msg,
                            uint64_t msg_size, uint32_t msg_tag);
 

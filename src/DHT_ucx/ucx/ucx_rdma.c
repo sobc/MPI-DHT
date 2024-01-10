@@ -153,3 +153,23 @@ ucs_status_t ucx_write_release_lock(const ucx_handle_t *ucx_h) {
 
   return UCS_OK;
 }
+
+ucs_status_t ucx_atomic_add(const ucx_handle_t *ucx_h, int rank,
+                            uint64_t offset, int32_t *summand,
+                            int32_t *result) {
+
+  ucp_request_param_t add_param = {
+      .op_attr_mask = UCP_OP_ATTR_FIELD_DATATYPE | UCP_OP_ATTR_FIELD_CALLBACK |
+                      UCP_OP_ATTR_FIELD_REPLY_BUFFER,
+      .datatype = ucp_dt_make_contig(4),
+      .cb.send = empty_callback,
+      .reply_buffer = result};
+
+  ucs_status_ptr_t request =
+      ucp_atomic_op_nbx(ucx_h->rma_h.c_w_ep_h.ep_list[rank], UCP_ATOMIC_OP_ADD,
+                        summand, 1, ucx_h->rma_h.remote_addr[rank] + offset,
+                        ucx_h->rma_h.rkey_handles[rank], &add_param);
+
+  return ucx_check_and_wait_completion(request, CHECK_WAIT,
+                                       &ucx_h->rma_h.c_w_ep_h.ucp_worker, 1);
+}
