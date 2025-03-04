@@ -41,6 +41,7 @@ set(DHT_MPI_SRC
   mpi/collectives.c
   mpi/file.c
   mpi/init.c
+  mpi/macros.c
 )
 
 add_library(coarse ${DHT_MPI_SRC})
