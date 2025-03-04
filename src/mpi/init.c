@@ -34,12 +34,12 @@ static inline void get_index_bytes(uint64_t nbuckets, uint8_t *index_shift,
   *index_shift = *index_bytes * 8 - index_bits;
 }
 
-DHT *DHT_create(const DHT_init_t *init_params) {
-  DHT *object;
-
+int DHT_create(uint32_t key_size, uint32_t value_size, uint32_t bucket_count,
+               uint64_t (*hash_func)(int, const void *), MPI_Comm comm,
+               uint32_t slots, DHT *object) {
   int status;
 
-  uint64_t bucket_size = init_params->data_size + init_params->key_size + 1;
+  uint64_t bucket_size = (value_size + key_size + 1) * slots;
 
   uint32_t padding = 0;
 
@@ -54,37 +54,32 @@ DHT *DHT_create(const DHT_init_t *init_params) {
   }
 #endif
 
-  const uint64_t size_of_dht = init_params->bucket_count * bucket_size;
+  const uint64_t size_of_dht = bucket_count * bucket_size;
 
   // allocate memory for dht-object
-  object = (DHT *)malloc(sizeof(DHT));
-  if (unlikely(object == NULL)) {
-    return NULL;
-  }
-
   if (unlikely(MPI_SUCCESS !=
                MPI_Alloc_mem(size_of_dht, MPI_INFO_NULL, &object->mem_alloc))) {
     goto err_after_object;
   }
 
   if (unlikely(MPI_SUCCESS != MPI_Win_create(object->mem_alloc, size_of_dht, 1,
-                                             MPI_INFO_NULL, init_params->comm,
+                                             MPI_INFO_NULL, comm,
                                              &object->window))) {
     goto err_after_mem_alloc;
   }
 
   memset(object->mem_alloc, '\0', size_of_dht);
 
-  object->comm = init_params->comm;
-  MPI_Comm_size(init_params->comm, &object->comm_size);
+  object->comm = comm;
+  MPI_Comm_size(comm, &object->comm_size);
 
   // fill dht-object
   object->displacement = bucket_size;
   object->padding = padding;
-  object->data_size = init_params->data_size;
-  object->key_size = init_params->key_size;
-  object->bucket_count = init_params->bucket_count;
-  object->hash_func = init_params->hash_func;
+  object->data_size = value_size;
+  object->key_size = key_size;
+  object->bucket_count = bucket_count;
+  object->hash_func = hash_func;
   object->chksum_retries = 0;
   object->recv_entry = malloc(bucket_size - padding - LOCK_SIZE);
   if (unlikely(object->recv_entry == NULL)) {
@@ -97,8 +92,7 @@ DHT *DHT_create(const DHT_init_t *init_params) {
   }
 
   uint8_t index_bytes;
-  get_index_bytes(init_params->bucket_count, &object->index_shift,
-                  &index_bytes);
+  get_index_bytes(bucket_count, &object->index_shift, &index_bytes);
 
   object->index_count = 8 - (index_bytes - 1);
   object->rank_shift =
@@ -137,7 +131,7 @@ DHT *DHT_create(const DHT_init_t *init_params) {
 
   MPI_Barrier(object->comm);
 
-  return object;
+  return DHT_SUCCESS;
 
 err_after_win_create:
   MPI_Win_free(&object->window);
@@ -145,5 +139,5 @@ err_after_mem_alloc:
   MPI_Free_mem(object->mem_alloc);
 err_after_object:
   free(object);
-  return NULL;
+  return DHT_INIT_ERROR;
 }

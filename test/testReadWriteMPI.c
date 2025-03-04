@@ -1,4 +1,4 @@
-#include <LUCX/MPI/DHT.h>
+#include <LUCX/DHT.h>
 #include <mpi.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -31,9 +31,12 @@ int main(int argc, char **argv) {
                             .hash_func = xxhashWrapper,
                             .comm = MPI_COMM_WORLD};
 
-  DHT *object = DHT_create(&init_params);
+  DHT *object = malloc(sizeof(DHT));
 
-  if (object == NULL) {
+  status = DHT_create(sizeof(uint32_t), sizeof(uint32_t), 50, xxhashWrapper,
+                      MPI_COMM_WORLD, 1, object);
+
+  if (DHT_SUCCESS != status) {
     fprintf(stderr, "Error while creating DHT. Aborting ...\n");
     MPI_Abort(MPI_COMM_WORLD, EXIT_FAILURE);
   }

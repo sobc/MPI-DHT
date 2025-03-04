@@ -73,6 +73,8 @@
 /** Returned if function is not implemented. */
 #define DHT_NOT_IMPLEMENTED -32
 
+#define DHT_INIT_ERROR -33
+
 /** Size of the file header in byte. */
 #define DHT_FILEHEADER_SIZE 8
 
@@ -121,7 +123,7 @@ typedef struct {
 
   uint8_t padding;
 
-  int (*accumulate_callback)(int, void *, int, void *);
+  uint32_t slots;
 #ifdef DHT_STATISTICS
   /** Detailed statistics of the usage of the DHT. */
   struct DHT_stats {
@@ -143,7 +145,7 @@ typedef struct {
 #endif
 } DHT;
 
-typedef struct DHT_init {
+typedef struct DHT_init_s {
   /** Size of the key of a bucket entry in byte. */
   int key_size;
   /** Size of the data of a bucket entry in byte. */
@@ -193,6 +195,7 @@ extern int DHT_write_accumulate(DHT *table, const void *key, int send_size,
                                 void *data, uint32_t *proc, uint32_t *index,
                                 int *callback_ret);
 
+#ifndef LUCX_MPI_IMPL
 /**
  * @brief Creates a distributed hash table (DHT) object.
  *
@@ -202,6 +205,22 @@ extern int DHT_write_accumulate(DHT *table, const void *key, int send_size,
  * @return A pointer to the DHT object, or NULL if an error occurred.
  */
 DHT *DHT_create(const DHT_init_t *init_params);
+#else
+/**
+ * @brief Creates a new Distributed Hash Table (DHT) instance.
+ *
+ * @param key_size Size of the keys in bytes.
+ * @param value_size Size of the values in bytes.
+ * @param bucket_count Number of buckets in the hash table.
+ * @param hash_func Pointer to the hash function used for hashing keys.
+ * @param comm MPI communicator for the DHT.
+ * @param slots Number of slots in each bucket.
+ * @return Pointer to the created DHT instance.
+ */
+int DHT_create(uint32_t key_size, uint32_t value_size, uint32_t bucket_count,
+               uint64_t (*hash_func)(int, const void *), MPI_Comm comm,
+               uint32_t slots, DHT *table);
+#endif
 
 /**
  * @brief Writes an entry to the distributed hash table.
