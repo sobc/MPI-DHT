@@ -18,16 +18,16 @@ INTERFACE_INCLUDE_DIRECTORIES "${XXHASH_INCLUDE}")
   target_link_libraries(ReadWrite PRIVATE LUCX::UCX xxhashlib MPI::MPI_C)
   
   add_executable(ReadWriteOld testReadWriteMPI.c)
-  target_link_libraries(ReadWriteOld PRIVATE MPIDHT::coarse xxhashlib MPI::MPI_C)
+  target_link_libraries(ReadWriteOld PRIVATE LUCX::coarse xxhashlib MPI::MPI_C)
 
   add_executable(ReadWriteNoLock testReadWriteMPI.c)
-  target_link_libraries(ReadWriteNoLock PRIVATE MPIDHT::nolock xxhashlib MPI::MPI_C)
+  target_link_libraries(ReadWriteNoLock PRIVATE LUCX::nolock xxhashlib MPI::MPI_C)
 
   add_executable(ReadWriteAcc testReadWriteMPI.c)
-  target_link_libraries(ReadWriteAcc PRIVATE MPIDHT::accumulate xxhashlib MPI::MPI_C)
+  target_link_libraries(ReadWriteAcc PRIVATE LUCX::accumulate xxhashlib MPI::MPI_C)
   
   add_executable(ReadWriteFineLock testReadWriteMPI.c)
-  target_link_libraries(ReadWriteFineLock PRIVATE MPIDHT::fine xxhashlib MPI::MPI_C)
+  target_link_libraries(ReadWriteFineLock PRIVATE LUCX::fine xxhashlib MPI::MPI_C)
 
   add_executable(ReadWritePHT testPHT.c)
   target_link_libraries(ReadWritePHT PRIVATE LUCX::PHT xxhashlib MPI::MPI_C)
