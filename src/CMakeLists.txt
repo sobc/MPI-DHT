@@ -63,11 +63,29 @@ target_link_libraries(fine PUBLIC MPI::MPI_C -lm)
 target_compile_options(fine PUBLIC -DLUCX_MPI_IMPL PRIVATE -DLUCX_MPI_FINE_LOCK)
 target_include_directories(fine PUBLIC ${PROJECT_SOURCE_DIR}/include)
 
+set(PHT_SRC
+  pht/access.c
+  pht/cleanup.c
+  pht/collectives.c
+  pht/file.c
+  pht/init.c
+  pht/macros.c
+)
+
+add_library(pht ${PHT_SRC})
+target_link_libraries(pht PUBLIC MPI::MPI_C -lm)
+target_include_directories(pht PUBLIC ${PROJECT_SOURCE_DIR}/include)
+
 add_library(LUCX::UCX ALIAS ucxdht)
 add_library(MPIDHT::coarse ALIAS coarse)
 add_library(MPIDHT::nolock ALIAS nolock)
 add_library(MPIDHT::accumulate ALIAS accumulate)
 add_library(MPIDHT::fine ALIAS fine)
+add_library(LUCX::coarse ALIAS coarse)
+add_library(LUCX::nolock ALIAS nolock)
+add_library(LUCX::accumulate ALIAS accumulate)
+add_library(LUCX::fine ALIAS fine)
+add_library(LUCX::PHT ALIAS pht)
 
 option(DHT_STATISTICS "Build with collection of statistics" OFF)
 

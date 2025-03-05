@@ -28,4 +28,7 @@ INTERFACE_INCLUDE_DIRECTORIES "${XXHASH_INCLUDE}")
   
   add_executable(ReadWriteFineLock testReadWriteMPI.c)
   target_link_libraries(ReadWriteFineLock PRIVATE MPIDHT::fine xxhashlib MPI::MPI_C)
+
+  add_executable(ReadWritePHT testPHT.c)
+  target_link_libraries(ReadWritePHT PRIVATE LUCX::PHT xxhashlib MPI::MPI_C)
 endif()
