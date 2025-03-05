@@ -36,10 +36,10 @@ static inline void get_index_bytes(uint64_t nbuckets, uint8_t *index_shift,
 
 int DHT_create(uint32_t key_size, uint32_t value_size, uint32_t bucket_count,
                uint64_t (*hash_func)(int, const void *), MPI_Comm comm,
-               uint32_t slots, DHT *object) {
+               DHT *object) {
   int status;
 
-  uint64_t bucket_size = (value_size + key_size + 1) * slots;
+  uint64_t bucket_size = (value_size + key_size + 1);
 
   uint32_t padding = 0;
 

@@ -36,7 +36,6 @@ target_include_directories(ucxdht PUBLIC ${PROJECT_SOURCE_DIR}/include)
 
 set(DHT_MPI_SRC
   mpi/access.c
-  mpi/accumulated.c
   mpi/cleanup.c
   mpi/collectives.c
   mpi/file.c

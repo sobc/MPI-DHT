@@ -7,6 +7,8 @@
 #include <string.h>
 #include <sys/types.h>
 
+#define NOLOCK_READ_RETRIES 1
+
 int DHT_write(DHT *table, void *send_key, void *send_data, uint32_t *proc,
               uint32_t *index) {
   unsigned int curr_index;
@@ -206,6 +208,68 @@ int DHT_read(DHT *table, const void *send_key, void *destination) {
 
   // if matching key was found copy data into memory of passed pointer
   memcpy((char *)destination, (char *)table->recv_entry + table->key_size + 1,
+         table->data_size);
+
+  return DHT_SUCCESS;
+}
+
+int DHT_read_location(DHT *table, uint32_t proc, uint32_t index,
+                      void *destination) {
+  const uint32_t bucket_size = table->data_size + table->key_size + 1;
+  const char *buffer_begin = (char *)table->recv_entry;
+
+#ifdef DHT_STATISTICS
+  table->stats->r_access++;
+#endif
+
+#if !defined(LUCX_MPI_NO_LOCK)
+  // locking window of target rank with shared lock
+  CHECK_MPI(osc_win_lock(MPI_LOCK_SHARED, proc, table->window));
+  CHECK_MPI(osc_bucket_lock(proc, index, table, MPI_LOCK_SHARED));
+  // receive data
+  CHECK_MPI(osc_get(table, proc, index));
+
+  CHECK_MPI(osc_bucket_unlock(proc, index, table, MPI_LOCK_SHARED));
+  CHECK_MPI(osc_win_unlock(proc, table->window));
+#else
+  uint8_t retry = 0;
+  do {
+    CHECK_MPI(osc_get(table, proc, index));
+
+    if (*(buffer_begin) & (BUCKET_INVALID)) {
+      return DHT_READ_INVALID;
+    }
+
+    const void *key_val_begin = buffer_begin + 1;
+    const uint32_t *bucket_checksum =
+        (uint32_t *)(buffer_begin + table->data_size + table->key_size + 1);
+
+    // check if the checksum is correct
+    if (*bucket_checksum ==
+        REDUCE_HASH(table->hash_func(table->data_size + table->key_size,
+                                     key_val_begin))) {
+      break;
+    }
+
+    // if the checksum is incorrect, retry once
+    table->chksum_retries++;
+    retry++;
+
+    return DHT_READ_CORRUPT;
+
+  } while (retry < NOLOCK_READ_RETRIES);
+
+  if (retry == NOLOCK_READ_RETRIES) {
+    // if the checksum is incorrect, invalidate the bucket
+    const char invalidate = *(buffer_begin) | BUCKET_INVALID;
+
+    CHECK_MPI(osc_put(table, proc, index));
+    return DHT_READ_CORRUPT;
+  }
+#endif
+
+  // if matching key was found copy data into memory of passed pointer
+  memcpy((char *)destination, (char *)table->recv_entry + 1 + table->key_size,
          table->data_size);
 
   return DHT_SUCCESS;

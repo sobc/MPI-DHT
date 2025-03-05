@@ -34,7 +34,7 @@ int main(int argc, char **argv) {
   DHT *object = malloc(sizeof(DHT));
 
   status = DHT_create(sizeof(uint32_t), sizeof(uint32_t), 50, xxhashWrapper,
-                      MPI_COMM_WORLD, 1, object);
+                      MPI_COMM_WORLD, object);
 
   if (DHT_SUCCESS != status) {
     fprintf(stderr, "Error while creating DHT. Aborting ...\n");

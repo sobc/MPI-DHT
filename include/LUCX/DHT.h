@@ -122,8 +122,6 @@ typedef struct {
   unsigned char rank_shift;
 
   uint8_t padding;
-
-  uint32_t slots;
 #ifdef DHT_STATISTICS
   /** Detailed statistics of the usage of the DHT. */
   struct DHT_stats {
@@ -164,37 +162,6 @@ typedef struct DHT_init_s {
 #endif
 } DHT_init_t;
 
-/**
- * @brief Sets the accumulate callback function for the DHT table.
- *
- * @param table A pointer to the DHT table.
- * @param callback_func A function pointer to the callback function.
- */
-extern void DHT_set_accumulate_callback(DHT *table,
-                                        int (*callback_func)(int, void *, int,
-                                                             void *));
-
-/**
- * @brief Writes data to the DHT table and accumulates the values.
- *
- * This function writes the specified data to the DHT table and accumulates the
- * values with the existing data at the specified key. The function returns the
- * result of the accumulation operation.
- *
- * @param table The DHT table.
- * @param key The key to write the data to.
- * @param send_size The size of the data to send.
- * @param data The data to write.
- * @param proc The process ID of the destination process.
- * @param index The index of the destination bucket.
- * @param callback_ret Pointer to store the result of the callback function.
- *
- * @return The result of the accumulation operation.
- */
-extern int DHT_write_accumulate(DHT *table, const void *key, int send_size,
-                                void *data, uint32_t *proc, uint32_t *index,
-                                int *callback_ret);
-
 #ifndef LUCX_MPI_IMPL
 /**
  * @brief Creates a distributed hash table (DHT) object.
@@ -219,7 +186,7 @@ DHT *DHT_create(const DHT_init_t *init_params);
  */
 int DHT_create(uint32_t key_size, uint32_t value_size, uint32_t bucket_count,
                uint64_t (*hash_func)(int, const void *), MPI_Comm comm,
-               uint32_t slots, DHT *table);
+               DHT *table);
 #endif
 
 /**
@@ -259,8 +226,9 @@ int DHT_write(DHT *table, void *key, void *data, uint32_t *proc,
  */
 int DHT_read(DHT *table, const void *key, void *destination);
 
-/* extern int DHT_read_location(DHT *table, uint32_t proc, uint32_t index, */
-/*                              void *destination); */
+int DHT_read_location(DHT *table, uint32_t proc, uint32_t index,
+                      void *destination);
+
 /**
  * @brief Write current state of DHT to file.
  *
