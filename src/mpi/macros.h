@@ -39,31 +39,4 @@
 #define LOCK_SIZE 0
 #endif
 
-#define EXCLUSIVE_LOCK 0x0000000010000000ULL
-
-#ifdef LUCX_MPI_FINE_LOCK
-static const LOCK_DTYPE UNLOCKED = 0;
-static const LOCK_DTYPE LOCK_EXCLUSIVE = EXCLUSIVE_LOCK;
-static const LOCK_DTYPE LOCK_EXCLUSIVE_DEC = -EXCLUSIVE_LOCK;
-static const LOCK_DTYPE LOCK_INC = 1;
-static const LOCK_DTYPE LOCK_DEC = -1;
-#endif
-
-void determine_dest(uint64_t hash, int comm_size, unsigned int table_size,
-                    unsigned int index_count, uint8_t index_shift,
-                    uint8_t rank_shift, unsigned int *dest_rank,
-                    uint64_t *index);
-
-int osc_bucket_lock(int dest_rank, int index, DHT *table, int lock_type);
-
-int osc_bucket_unlock(int dest_rank, int index, DHT *table, int lock_type);
-
-int osc_win_lock(int lock_type, int dest_rank, MPI_Win window);
-
-int osc_win_unlock(int dest_rank, MPI_Win window);
-
-int osc_get(DHT *table, int dest_rank, uint64_t index);
-
-int osc_put(DHT *table, int dest_rank, uint64_t index);
-
 #endif // DHT_MACROS_H_

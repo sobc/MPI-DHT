@@ -40,7 +40,6 @@ set(DHT_MPI_SRC
   mpi/collectives.c
   mpi/file.c
   mpi/init.c
-  mpi/macros.c
 )
 
 add_library(coarse ${DHT_MPI_SRC})
@@ -69,7 +68,6 @@ set(PHT_SRC
   pht/collectives.c
   pht/file.c
   pht/init.c
-  pht/macros.c
 )
 
 add_library(pht ${PHT_SRC})
