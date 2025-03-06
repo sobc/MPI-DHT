@@ -17,6 +17,7 @@ struct PHT_bucket {
 };
 
 const COUNTER_TYPE FADD_INC = 1;
+const COUNTER_TYPE FADD_DEC = -1;
 
 enum counter_pos { COUNTER_SLOT = 0, COUNTER_ACK = 1 };
 
@@ -55,6 +56,15 @@ static inline int osc_fadd_inc(PHT *table, int dest_rank, int index,
       index * table->displacement + counter_pos * sizeof(COUNTER_TYPE);
 
   return MPI_Fetch_and_op(&FADD_INC, result, MPI_UINT32_T, dest_rank, disp,
+                          MPI_SUM, table->window);
+}
+
+static inline int osc_fadd_dec(PHT *table, int dest_rank, int index,
+                               int counter_pos, COUNTER_TYPE *result) {
+  MPI_Aint disp =
+      index * table->displacement + counter_pos * sizeof(COUNTER_TYPE);
+
+  return MPI_Fetch_and_op(&FADD_DEC, result, MPI_UINT32_T, dest_rank, disp,
                           MPI_SUM, table->window);
 }
 
@@ -197,6 +207,8 @@ int PHT_write(PHT *table, const void *send_key, void *send_data, uint32_t *proc,
   FLUSH_WIN(dest_rank, table);
 
   if (slot_nr >= table->slots) {
+    CHECK_MPI(osc_fadd_dec(table, dest_rank, indices[current_i], COUNTER_SLOT,
+                           &slot_nr));
     return PHT_NO_FREE_SLOT;
   }
 
