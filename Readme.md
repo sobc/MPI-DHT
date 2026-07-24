@@ -1,101 +1,96 @@
-# LUCX-DHT
+# MPI-DHT
 
-This project is a distributed hash table (DHT) implementation with lock-free
-insertions and updates based on [UCX](https://openucx.org/).
+A distributed hash table (DHT) implementation based on MPI One-Sided
+Communication (RMA). The primary and standard way to use this library is via the
+`MPIDHT` targets. For convenience, a UCX-based implementation (`LUCX::UCX`) is
+also provided.
 
 ## Table of Contents
 
-- [LUCX-DHT](#lucx-dht)
+- [MPI-DHT](#mpi-dht)
   - [Table of Contents](#table-of-contents)
-  - [Installation](#installation)
+  - [Dependencies](#dependencies)
+  - [Installation \& Integration](#installation--integration)
   - [Usage](#usage)
-    - [Bootstrap functions](#bootstrap-functions)
+    - [MPIDHT Variants](#mpidht-variants)
+    - [UCX Implementation (Convenience)](#ucx-implementation-convenience)
   - [Remarks](#remarks)
 
-## Installation
+## Dependencies
 
-To build the LUCX-DHT library, you need the following dependencies:
+- **MPI Implementation** (e.g., OpenMPI, MPICH) — Required for standard MPIDHT
+  operation.
+- **UCX (Unified Communication X)** — Optional, only required if using the
+  `LUCX::UCX` target or UCX bootstrap functions.
 
-- Unified Communication X (UCX)
-- MPI-Implementation (e.g. OpenMPI) --- not strictly necessary, but build will
-  fail as the only bootstrap function provided is for MPI (more on this in
-  [Usage](#usage))
+## Installation & Integration
 
-The easiest way to integrate this project into your own project is to download
-this repository or add it as a `git submodule` and use CMake as build system. In
-your `CMakeLists.txt` file, you can add the following lines:
+The easiest way to integrate MPI-DHT into your project is to add this repository
+as a `git submodule` or subdirectory and use CMake.
+
+In your `CMakeLists.txt`:
 
 ```cmake
-add_subdirectory(/path/to/lucx-dht EXCLUDE_FROM_ALL)
+add_subdirectory(path/to/mpidht EXCLUDE_FROM_ALL)
 
-# add your desired target
-add_executable(your_target your_target.cpp)
+# Add your target
+add_executable(your_target main.c)
 
-# link the LUCX_DHT library to your target
-target_link_libraries(your_target LUCX_DHT)
+# Link against one of the standard MPIDHT targets (recommended):
+#   - MPIDHT::coarse     (Coarse-grained window locking)
+#   - MPIDHT::fine       (Fine-grained bucket locking via Compare-and-Swap)
+#   - MPIDHT::accumulate (Supports atomic accumulate callbacks)
+#   - MPIDHT::nolock     (Lock-free with checksum validation)
+target_link_libraries(your_target PRIVATE MPIDHT::fine)
+
+# Alternatively, for convenience, you can link the UCX-based target:
+# target_link_libraries(your_target PRIVATE LUCX::UCX)
 ```
-
-Then configure your project with CMake and build it. The LUCX-DHT library will
-mostly work out of the box, but you may need to adjust your UCX settings. More
-on this in the [Remarks](#remarks) section.
 
 ## Usage
 
-We provided a simple example which serves also a a test for the library in
-`test/testReadWrite.cpp`. This shows how to create a DHT, insert and read data
-and finally destroy the DHT. If [xxHash](https://github.com/Cyan4973/xxHash) is
-installed on your system, the example will automatically build if you build the
-LUCX-DHT project with CMake.
+Basic steps to interact with the DHT:
 
-Otherwise, you can substitute the hash function with your own. The hash function
-is defined at the top of the source file.
+1. Define a hash function and initialize a `DHT_init` struct with your table dimensions and parameters.
+2. Create the DHT instance using `DHT_create()`.
+3. Read, write, or accumulate entries using `DHT_read()`, `DHT_write()`, or `DHT_write_accumulate()`.
+4. Destroy the DHT instance using `DHT_free()`.
 
-Run the example using `mpirun ./ReadWrite`.
+Run your MPI application using `mpirun`:
+```bash
+mpirun -n 4 ./your_target
+```
 
-In fact, the steps to use the DHT are quite simple:
+### MPIDHT Variants
 
-1. Create a DHT object with `DHT_create()`. Therefore, you need to provide a
-   `DHT_init` structure with the desired settings.
-2. Insert/Update and read data with `DHT_write()` and `DHT_read()` respectively.
-3. Destroy the DHT object with `DHT_free()`.
+MPI-DHT provides several variants tailored for different locking strategies and concurrency requirements:
 
-The documentation of the functions is available at [Gitlab Pages](https://mluebke.pages.uni-potsdam.de/dht_ucx/).
+| Target               | Description                                                                           |
+| :------------------- | :------------------------------------------------------------------------------------ |
+| `MPIDHT::coarse`     | Standard coarse-grained MPI window locking (`MPI_Win_lock`).                          |
+| `MPIDHT::fine`       | Fine-grained per-bucket locking using atomic CAS operations (`MPI_Compare_and_swap`). |
+| `MPIDHT::accumulate` | Supports customized atomic accumulate updates via `DHT_write_accumulate()`.           |
+| `MPIDHT::nolock`     | Lock-free reading/writing with checksum verification for data integrity.              |
 
-### Bootstrap functions
+### UCX Implementation (Convenience)
 
-These functions are necessary to set up the UCX context for the DHT. The
-function might use an already existing communication channel or setup a new one.
-The communication channel is used to exchange the `ucp_address_t` pointing to
-the `ucp_worker` of all processes. Additionally, each process will receive
-information on the total count of participating processes and will receive a
-unique ID/rank inside this group.
-
-Currently, the only bootstrap function provided is `ucx_worker_bootstrap_mpi`
-and requires an installed MPI implementation. Feel free to implement your own
-bootstrap function and share it with us.
-
-For the future, another way is to use the already existing MPI communicator and
-its underlying ucx context. This would be a more elegant way to bootstrap the
-communicator, but requires a deeper understanding of the MPI implementation and
-how to retrieve the ucx context from it.
+For applications specifically built on UCX primitives, the `LUCX::UCX` library
+target is provided for convenience. It uses direct UCX communications and
+includes helper bootstrap functions such as `ucx_worker_bootstrap_mpi` to
+exchange endpoint addresses.
 
 ## Remarks
 
-In most cases, you will use the DHT besides and already set up MPI runtime. In
-the current state of the DHT implementation, even when using UCX for your MPI
-runtime, LUCX-DHT will set up its own UCX context. This is not ideal and will be
-hopefully fixed in the future.
+- When running with UCX hardware acceleration or high-speed networks (e.g.,
+  InfiniBand), ensure your environment variables (such as `UCX_NET_DEVICES` or
+  `UCX_TLS`) are configured for optimal one-sided RDMA performance.
+- To achieve hardware acceleration of MPI atomic operations, you may need to
+  advise your MPI implementation to do so. For example, with Open MPI 5+:
+  ```bash
+  export OMPI_MCA_osc=ucx
+  export OMPI_MCA_osc_ucx_acc_single_intrinsic=1
 
-LUCX-DHT is desired to be used with one-sided RDMA operations and so should not
-interfere with your MPI runtime. However, we discovered deadlocks when having a
-wrong UCX configuration, especially when communication is done over the network
-interface/inter node communication. You should set your `UCX_NET_DEVICES`
-explicitly to the device capable for RDMA one-sided operations. For example, if
-you have a Mellanox Infiniband card, you should set `UCX_NET_DEVICES=mlx4_0:1`
-or similar. Additionally, UCX will use `UD` as transport mode when using more
-than 256 endpoints by default. Thus, you should set `UCX_TLS` to `self,sm,rc` to
-restrict network communication transport modes to reliable connection (RC). 
-
-If you do not force UCX to use RC and so one-sided operations, you may encounter
-deadlocks when issuing DHT calls on one process and MPI calls on another
-process.
+  mpirun -n 4 ./your_target
+  ```
+- When using `MPIDHT::accumulate`, register your custom accumulate callback via
+  `DHT_set_accumulate_callback()`.
