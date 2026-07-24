@@ -14,6 +14,7 @@ also provided.
   - [Usage](#usage)
     - [MPIDHT Variants](#mpidht-variants)
     - [UCX Implementation (Convenience)](#ucx-implementation-convenience)
+  - [Test Applications](#test-applications)
   - [Remarks](#remarks)
 
 ## Dependencies
@@ -22,6 +23,7 @@ also provided.
   operation.
 - **UCX (Unified Communication X)** — Optional, only required if using the
   `LUCX::UCX` target or UCX bootstrap functions.
+- **xxHash** — Optional, required to build the test applications.
 
 ## Installation & Integration
 
@@ -78,6 +80,26 @@ For applications specifically built on UCX primitives, the `LUCX::UCX` library
 target is provided for convenience. It uses direct UCX communications and
 includes helper bootstrap functions such as `ucx_worker_bootstrap_mpi` to
 exchange endpoint addresses.
+
+## Test Applications
+
+When `xxHash` is installed on your system, building the project with CMake
+automatically compiles the test applications located in `test/`. Each test
+binary evaluates a specific variant of the DHT:
+
+| Test Executable | Target Tested | Source File |
+| :--- | :--- | :--- |
+| `ReadWriteFineLock` | `MPIDHT::fine` | `test/testReadWriteMPI.c` |
+| `ReadWriteOld` | `MPIDHT::coarse` | `test/testReadWriteMPI.c` |
+| `ReadWriteAcc` | `MPIDHT::accumulate` | `test/testReadWriteMPI.c` |
+| `ReadWriteNoLock` | `MPIDHT::nolock` | `test/testReadWriteMPI.c` |
+| `ReadWrite` | `LUCX::UCX` | `test/testReadWrite.c` |
+
+Run test executables using `mpirun`:
+```bash
+mpirun -n 2 ./build/test/ReadWriteFineLock
+mpirun -n 2 ./build/test/ReadWriteAcc
+```
 
 ## Remarks
 
