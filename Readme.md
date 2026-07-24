@@ -92,13 +92,13 @@ When `xxHash` is installed on your system, building the project with CMake
 automatically compiles the test applications located in `test/`. Each test
 binary evaluates a specific variant of the DHT:
 
-| Test Executable | Target Tested | Source File |
-| :--- | :--- | :--- |
-| `ReadWriteFineLock` | `MPIDHT::fine` | `test/testReadWriteMPI.c` |
-| `ReadWriteOld` | `MPIDHT::coarse` | `test/testReadWriteMPI.c` |
-| `ReadWriteAcc` | `MPIDHT::accumulate` | `test/testReadWriteMPI.c` |
-| `ReadWriteNoLock` | `MPIDHT::nolock` | `test/testReadWriteMPI.c` |
-| `ReadWrite` (requires `DHT_BUILD_WITH_UCX=ON`) | `LUCX::UCX` | `test/testReadWrite.c` |
+| Test Executable                                | Target Tested        | Source File               |
+| :--------------------------------------------- | :------------------- | :------------------------ |
+| `ReadWriteFineLock`                            | `MPIDHT::fine`       | `test/testReadWriteMPI.c` |
+| `ReadWriteOld`                                 | `MPIDHT::coarse`     | `test/testReadWriteMPI.c` |
+| `ReadWriteAcc`                                 | `MPIDHT::accumulate` | `test/testReadWriteMPI.c` |
+| `ReadWriteNoLock`                              | `MPIDHT::nolock`     | `test/testReadWriteMPI.c` |
+| `ReadWrite` (requires `DHT_BUILD_WITH_UCX=ON`) | `LUCX::UCX`          | `test/testReadWrite.c`    |
 
 Run test executables using `mpirun`:
 ```bash
