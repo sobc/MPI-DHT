@@ -21,28 +21,6 @@ const LOCK_DTYPE LOCK_INC = 1;
 const LOCK_DTYPE LOCK_DEC = -1;
 #endif
 
-/**
- * Determines the destination rank and indices for a given key.
- */
-static inline void determine_dest(uint64_t hash, int comm_size,
-                                  unsigned int table_size,
-                                  unsigned int index_count, uint8_t index_shift,
-                                  uint8_t rank_shift, unsigned int *dest_rank,
-                                  uint64_t *index) {
-  /** how many bytes do we need for one index? */
-  const uint8_t index_size = (sizeof(hash) - index_count + 1) * 8;
-  for (uint32_t i = 0; i < index_count; i++) {
-    // calculate the index by shifting the hash value and masking it
-    const uint32_t tmp_index =
-        (hash >> (i * index_size)) & ((1 << (index_size)) - 1);
-    // store the index in the index array
-    index[i] = (tmp_index >> index_shift) % table_size;
-  }
-
-  // calculate the destination rank by shifting the hash value
-  *dest_rank = (unsigned int)((hash >> rank_shift) % comm_size);
-}
-
 static inline int osc_bucket_lock(int dest_rank, int index, DHT *table,
                                   int lock_type) {
 #ifdef LUCX_MPI_FINE_LOCK
