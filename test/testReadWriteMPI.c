@@ -1,4 +1,4 @@
-#include <LUCX/MPI/DHT.h>
+#include <LUCX/DHT.h>
 #include <mpi.h>
 #include <stdint.h>
 #include <stdio.h>
