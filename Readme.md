@@ -21,8 +21,7 @@ also provided.
 
 - **MPI Implementation** (e.g., OpenMPI, MPICH) — Required for standard MPIDHT
   operation.
-- **UCX (Unified Communication X)** — Optional, only required if using the
-  `LUCX::UCX` target or UCX bootstrap functions.
+- **UCX (Unified Communication X)** — Optional, only required if building with `-DDHT_BUILD_WITH_UCX=ON`.
 - **xxHash** — Optional, required to build the test applications.
 
 ## Installation & Integration
@@ -45,7 +44,7 @@ add_executable(your_target main.c)
 #   - MPIDHT::nolock     (Lock-free with checksum validation)
 target_link_libraries(your_target PRIVATE MPIDHT::fine)
 
-# Alternatively, for convenience, you can link the UCX-based target:
+# Alternatively, for convenience, you can enable UCX (-DDHT_BUILD_WITH_UCX=ON) and link:
 # target_link_libraries(your_target PRIVATE LUCX::UCX)
 ```
 
@@ -81,6 +80,12 @@ target is provided for convenience. It uses direct UCX communications and
 includes helper bootstrap functions such as `ucx_worker_bootstrap_mpi` to
 exchange endpoint addresses.
 
+By default, building with UCX is disabled (`DHT_BUILD_WITH_UCX=OFF`). To enable building the UCX library target and its test executable (`ReadWrite`), pass `-DDHT_BUILD_WITH_UCX=ON` to CMake:
+
+```bash
+cmake -B build -DDHT_BUILD_WITH_UCX=ON
+```
+
 ## Test Applications
 
 When `xxHash` is installed on your system, building the project with CMake
@@ -93,7 +98,7 @@ binary evaluates a specific variant of the DHT:
 | `ReadWriteOld` | `MPIDHT::coarse` | `test/testReadWriteMPI.c` |
 | `ReadWriteAcc` | `MPIDHT::accumulate` | `test/testReadWriteMPI.c` |
 | `ReadWriteNoLock` | `MPIDHT::nolock` | `test/testReadWriteMPI.c` |
-| `ReadWrite` | `LUCX::UCX` | `test/testReadWrite.c` |
+| `ReadWrite` (requires `DHT_BUILD_WITH_UCX=ON`) | `LUCX::UCX` | `test/testReadWrite.c` |
 
 Run test executables using `mpirun`:
 ```bash

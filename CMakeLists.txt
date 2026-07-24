@@ -3,7 +3,15 @@ cmake_minimum_required(VERSION 3.18)
 
 project(LUCX_DHT)
 
-find_package(ucx REQUIRED)
+option(DHT_BUILD_WITH_UCX "Build DHT with UCX support" OFF)
+option(DHT_BUILD_DOCS "Build documentation" OFF)
+
+if (DHT_BUILD_WITH_UCX)
+  find_package(ucx REQUIRED)
+else()
+  find_package(ucx QUIET)
+endif()
+
 find_package(MPI)
 
 

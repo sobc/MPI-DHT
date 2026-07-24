@@ -14,8 +14,10 @@ set_target_properties(xxhashlib PROPERTIES
 INTERFACE_LINK_LIBRARIES "${XXHASH_LIB}"
 INTERFACE_INCLUDE_DIRECTORIES "${XXHASH_INCLUDE}")
 
-  add_executable(ReadWrite testReadWrite.c)
-  target_link_libraries(ReadWrite PRIVATE LUCX::UCX xxhashlib MPI::MPI_C)
+  if (TARGET LUCX::UCX)
+    add_executable(ReadWrite testReadWrite.c)
+    target_link_libraries(ReadWrite PRIVATE LUCX::UCX xxhashlib MPI::MPI_C)
+  endif()
   
   add_executable(ReadWriteOld testReadWriteMPI.c)
   target_link_libraries(ReadWriteOld PRIVATE MPIDHT::coarse xxhashlib MPI::MPI_C)
