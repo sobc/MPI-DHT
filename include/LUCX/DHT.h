@@ -121,6 +121,11 @@ typedef struct {
 
   uint8_t padding;
 
+  /** Sum of 1-based bucket indices used across writes since last reset/flush. */
+  size_t sum_idx;
+  /** Number of write operations recorded since last reset/flush. */
+  size_t cnt_idx;
+
   int (*accumulate_callback)(int, void *, int, void *);
 #ifdef DHT_STATISTICS
   /** Detailed statistics of the usage of the DHT. */
@@ -316,6 +321,30 @@ int DHT_free(DHT *table, uint32_t *chksum_retries);
  * error.
  */
 int DHT_print_statistics(DHT *table);
+
+/**
+ * @brief Computes the maximum mean bucket index factor across all ranks.
+ *
+ * @param table Pointer to the \a DHT-object.
+ * @param with_reset If non-zero, resets the local index counters after
+ * calculation.
+ * @return float Maximum mean 1-based index factor across all ranks (0.0f if no
+ * writes occurred, negative on error or if not implemented).
+ */
+float DHT_get_used_idx_factor(DHT *table, int with_reset);
+
+/**
+ * @brief Flushes all entries from the DHT and resets index tracking counters.
+ *
+ * Synchronizes all participating processes, ensures all pending RMA operations
+ * are completed, zeroes each rank's local DHT memory, and resets index
+ * counters.
+ *
+ * @param table Pointer to the \a DHT-object.
+ * @return int Returns DHT_SUCCESS on success, DHT_NOT_IMPLEMENTED if
+ * unsupported by the backend, or an error code on failure.
+ */
+int DHT_flush(DHT *table);
 
 #ifndef LUCX_MPI_IMPL
 /**

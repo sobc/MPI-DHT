@@ -71,6 +71,9 @@ int DHT_write_accumulate(DHT *table, const void *send_key, int data_size,
     i--;
   }
 
+  table->cnt_idx += 1;
+  table->sum_idx += (i + 1);
+
   if (result == DHT_WRITE_SUCCESS_WITH_EVICTION) {
     memset((char *)table->send_entry + 1 + table->key_size, '\0',
            table->data_size);
