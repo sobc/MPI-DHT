@@ -86,6 +86,8 @@ DHT *DHT_create(const DHT_init_t *init_params) {
   object->bucket_count = init_params->bucket_count;
   object->hash_func = init_params->hash_func;
   object->chksum_retries = 0;
+  object->sum_idx = 0;
+  object->cnt_idx = 0;
   object->recv_entry = malloc(bucket_size - padding - LOCK_SIZE);
   if (unlikely(object->recv_entry == NULL)) {
     goto err_after_win_create;

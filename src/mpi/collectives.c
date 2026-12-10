@@ -1,4 +1,8 @@
 #include <LUCX/DHT.h>
+#include <mpi.h>
+#include <string.h>
+
+#include "macros.h"
 
 int DHT_print_statistics(DHT *table) {
 #ifdef DHT_STATISTICS
@@ -312,4 +316,46 @@ int DHT_gather_index_usage(DHT *table, uint64_t ***index_usage, int reset) {
 #else
   return DHT_NOT_IMPLEMENTED;
 #endif
+}
+
+float DHT_get_used_idx_factor(DHT *table, int with_reset) {
+  float my_avg_idx =
+      (table->cnt_idx == 0) ? 0.0f : (float)table->sum_idx / (float)table->cnt_idx;
+
+  float max_mean_index = 0.0f;
+  if (unlikely(MPI_SUCCESS != MPI_Allreduce(&my_avg_idx, &max_mean_index, 1,
+                                            MPI_FLOAT, MPI_MAX, table->comm))) {
+    return -1.0f;
+  }
+
+  if (!!with_reset) {
+    table->sum_idx = 0;
+    table->cnt_idx = 0;
+  }
+
+  return max_mean_index;
+}
+
+int DHT_flush(DHT *table) {
+#ifndef LUCX_MPI_OLD
+  CHECK_MPI(MPI_Win_flush_all(table->window));
+#endif
+
+  // Ensure all processes completed prior RMA accesses before wiping local memory
+  CHECK_MPI(MPI_Barrier(table->comm));
+
+  // Wipe full local DHT memory (flags, keys, data, checksums, locks, padding)
+  memset(table->mem_alloc, '\0', table->bucket_count * table->displacement);
+
+#ifndef LUCX_MPI_OLD
+  CHECK_MPI(MPI_Win_sync(table->window));
+#endif
+
+  table->sum_idx = 0;
+  table->cnt_idx = 0;
+
+  // Ensure all processes finished wiping memory before new RMA accesses start
+  CHECK_MPI(MPI_Barrier(table->comm));
+
+  return DHT_SUCCESS;
 }

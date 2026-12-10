@@ -318,3 +318,14 @@ int DHT_gather_index_usage(DHT *table, uint64_t ***index_usage, int reset) {
   return DHT_NOT_IMPLEMENTED;
 #endif
 }
+
+float DHT_get_used_idx_factor(DHT *table, int with_reset) {
+  (void)table;
+  (void)with_reset;
+  return (float)DHT_NOT_IMPLEMENTED;
+}
+
+int DHT_flush(DHT *table) {
+  (void)table;
+  return DHT_NOT_IMPLEMENTED;
+}

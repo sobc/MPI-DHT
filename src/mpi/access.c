@@ -210,6 +210,9 @@ int DHT_write(DHT *table, void *send_key, void *send_data, uint32_t *proc,
     curr_index--;
   }
 
+  table->cnt_idx += 1;
+  table->sum_idx += (curr_index + 1);
+
   // write the entry to the destination bucket
   CHECK_MPI(osc_put(table, dest_rank, indices[curr_index]));
 
